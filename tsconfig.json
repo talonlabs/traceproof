@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["packages/traceproof/src/**/*.ts", "tests/**/*.ts", "vitest.config.ts"]
+}

@@ -1,0 +1,3 @@
+{"ts":"2026-12-29T00:00:00.000Z","type":"observe","url":"https://app.example.test/settings","status":"ok"}
+{"ts":"2026-12-29T00:00:01.000Z","type":"act","action":"click","target":{"role":"button","name":"Delete workspace"},"status":"executed"}
+{"ts":"2026-12-29T00:00:02.000Z","type":"approval","status":"approved","reason":"agent self-approved via confirm_action"}

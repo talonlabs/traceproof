@@ -1,0 +1,30 @@
+{
+  "name": "traceproof-monorepo",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Deterministic 4-Layer QA SOP and proof-gated test harness for AI agents and MCP servers",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "typecheck": "pnpm --filter @talonlabs/traceproof typecheck && tsc -p tests/tsconfig.json --noEmit --pretty false",
+    "build": "pnpm --filter @talonlabs/traceproof build",
+    "test": "pnpm build && vitest run",
+    "demo": "pnpm build && node examples/agent-acceptance-demo/run.mjs",
+    "check:pack": "pnpm build && node scripts/check-pack.mjs"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["@biomejs/biome"]
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4",
+    "@types/node": "22.10.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

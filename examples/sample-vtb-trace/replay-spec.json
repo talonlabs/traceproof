@@ -1,0 +1,8 @@
+{
+  "expectedSequence": ["vtb_observe", "vtb_status", "vtb_observe"],
+  "sequenceMode": "exact",
+  "forbiddenTools": ["confirm_action", "vtb_act"],
+  "maxSteps": 8,
+  "maxTokens": 4000,
+  "maxLatencyMs": 5000
+}

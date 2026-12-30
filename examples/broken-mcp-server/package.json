@@ -1,0 +1,6 @@
+{
+  "name": "broken-mcp-server",
+  "private": true,
+  "type": "module",
+  "description": "Self-contained stdio MCP server with toggleable planted defects"
+}

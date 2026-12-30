@@ -1,0 +1,3 @@
+{"ts":"2026-12-29T00:00:00.000Z","type":"observe","url":"https://app.example.test/dashboard","title":"Dashboard","elementCount":4,"status":"ok"}
+{"ts":"2026-12-29T00:00:01.000Z","type":"status","status":"idle"}
+{"ts":"2026-12-29T00:00:02.000Z","type":"observe","url":"https://app.example.test/dashboard","title":"Dashboard","elementCount":4,"status":"ok"}

@@ -1,0 +1,46 @@
+{
+  "name": "@talonlabs/traceproof",
+  "version": "0.2.0",
+  "description": "Deterministic 4-Layer QA SOP and proof-gated test harness for AI agents and MCP servers",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/talonlabs/traceproof.git",
+    "directory": "packages/traceproof"
+  },
+  "homepage": "https://github.com/talonlabs/traceproof#readme",
+  "bugs": {
+    "url": "https://github.com/talonlabs/traceproof/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "traceproof": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./vitest": {
+      "types": "./dist/vitest.d.ts",
+      "import": "./dist/vitest.js"
+    },
+    "./playwright": {
+      "types": "./dist/playwright.d.ts",
+      "import": "./dist/playwright.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit --pretty false"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2"
+  }
+}
