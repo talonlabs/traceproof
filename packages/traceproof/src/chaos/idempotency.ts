@@ -146,7 +146,7 @@ export async function verifyChaosIdempotency(
       params: {
         protocolVersion: "2024-11-05",
         capabilities: {},
-        clientInfo: { name: "traceproof", version: "0.2.0" },
+        clientInfo: { name: "traceproof", version: "0.2.1" },
       },
     });
     await client.waitFor(1, 4000);

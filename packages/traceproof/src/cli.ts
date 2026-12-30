@@ -58,7 +58,7 @@ const KNOWN_FLAGS = new Set([
 
 const RECEIPT_FORMATS = new Set<ReceiptFormat>(["json", "text", "junit", "github-summary"]);
 
-const HELP = `traceproof 0.2.0 — deterministic 4-Layer QA SOP & proof-gated test harness
+const HELP = `traceproof 0.2.1 — deterministic 4-Layer QA SOP & proof-gated test harness
 
 Usage:
   traceproof contract snapshot --cmd "<mcp command>" --out <baseline.json>

@@ -63,7 +63,7 @@ export async function probeContract(command: string): Promise<ProofReceipt> {
       params: {
         protocolVersion: "2024-11-05",
         capabilities: {},
-        clientInfo: { name: "traceproof", version: "0.2.0" },
+        clientInfo: { name: "traceproof", version: "0.2.1" },
       },
     });
     await session.waitFor(1);

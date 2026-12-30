@@ -30,7 +30,7 @@ try {
   run("npm", ["install", join(temp, tarball)], temp);
   const cli = join(temp, "node_modules", ".bin", "traceproof");
   const help = spawnSync(cli, ["--help"], { cwd: temp, encoding: "utf8" });
-  if (help.status !== 0 || !help.stdout.includes("traceproof 0.2.0")) {
+  if (help.status !== 0 || !help.stdout.includes("traceproof 0.2.1")) {
     throw new Error(`packed CLI help was unexpected: ${help.stdout}\n${help.stderr}`);
   }
   const smoke = `
