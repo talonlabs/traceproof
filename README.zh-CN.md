@@ -112,3 +112,13 @@ MIT © Talon Labs Contributors
 ## 品牌与商标声明
 
 本仓库的源代码与文档以 MIT 许可证授权。**Talon Labs** 名称、标识与品牌视觉资产予以保留，不得用于暗示官方背书或未经授权的商业推广。欢迎正常链接与署名引用。
+
+---
+
+## Part of Talon Labs
+
+Deterministic QA & Verification Infrastructure for Software and AI Agents.
+
+[RIFT](https://github.com/talonlabs/rift) | [VTB](https://github.com/talonlabs/vtb-middleware) | [bvakit](https://github.com/talonlabs/bvakit)
+
+[All Talon Labs projects](https://github.com/talonlabs) | [X](https://x.com/TalonLabsx) | [Juejin](https://juejin.cn/user/3198905484062489)

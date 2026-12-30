@@ -41,9 +41,61 @@ export function extractSuccessfulCalls(frames: CassetteFrame[]): SuccessfulCall[
   return calls;
 }
 
-const WRITE_TOOL =
-  /write|delete|update|submit|pay|transfer|append|save|create|set[_-]?|mutate|patch|insert|remove|assign|vtb_act|navigate/i;
+const MUTATING_VERBS = new Set([
+  "write",
+  "create",
+  "update",
+  "delete",
+  "remove",
+  "set",
+  "reset",
+  "put",
+  "post",
+  "patch",
+  "append",
+  "save",
+  "add",
+  "edit",
+  "modify",
+  "close",
+  "reopen",
+  "archive",
+  "cancel",
+  "resolve",
+  "approve",
+  "reject",
+  "revoke",
+  "assign",
+  "transfer",
+  "submit",
+  "send",
+  "publish",
+  "trigger",
+  "execute",
+  "pay",
+  "mutate",
+  "insert",
+  "navigate",
+]);
 const STATE_KEYS = ["notes", "writeCount", "status", "state", "ticketId", "ticket"];
+
+/** Split tool names on `_`, `-`, `.`, and camelCase boundaries. */
+export function toolNameTokens(tool: string): string[] {
+  const spaced = tool
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+  return spaced
+    .split(/[_\-.\s]+/)
+    .map((token) => token.toLowerCase())
+    .filter((token) => token.length > 0);
+}
+
+export function isHeuristicMutatingTool(tool: string): boolean {
+  if (tool === "vtb_act") {
+    return true;
+  }
+  return toolNameTokens(tool).some((token) => MUTATING_VERBS.has(token));
+}
 
 function lastSuccessful(
   calls: SuccessfulCall[],
@@ -71,7 +123,7 @@ function isRelevantWrite(tool: string, spec: OutcomeSpec): boolean {
   if (spec.mutatingTools?.includes(tool)) {
     return true;
   }
-  return WRITE_TOOL.test(tool);
+  return isHeuristicMutatingTool(tool);
 }
 
 function recordedStateChanged(snapshot: unknown, later: unknown): boolean {

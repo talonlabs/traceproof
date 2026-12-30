@@ -1,3 +1,4 @@
+import { redactValue } from "./cassette/redact.js";
 import { formatGithubSummary, formatJunit, sanitizeReceipt } from "./ci-format.js";
 import { canonicalJson, sha256Hex } from "./hash.js";
 
@@ -82,9 +83,12 @@ export function sealReceipt(
   if (input.trajectory !== undefined) {
     unsigned.trajectory = input.trajectory;
   }
+  // Redact findings and other receipt details before hashing so emitted JSON
+  // receipts still verify after secret-like strings are replaced.
+  const safeUnsigned = redactValue(unsigned) as Omit<ProofReceipt, "receiptSha256">;
   return {
-    ...unsigned,
-    receiptSha256: sha256Hex(canonicalJson(unsigned)),
+    ...safeUnsigned,
+    receiptSha256: sha256Hex(canonicalJson(safeUnsigned)),
   };
 }
 

@@ -1,21 +1,23 @@
 import { redactSecrets, redactValue } from "./cassette/redact.js";
 import type { Finding, ProofReceipt } from "./receipt.js";
 
-function isXmlIllegalControl(code: number): boolean {
+function isXmlIllegalChar(code: number): boolean {
   return (
     (code >= 0x00 && code <= 0x08) ||
     code === 0x0b ||
     code === 0x0c ||
-    (code >= 0x0e && code <= 0x1f)
+    (code >= 0x0e && code <= 0x1f) ||
+    code === 0xfffe ||
+    code === 0xffff
   );
 }
 
-/** Strip XML 1.0 illegal controls, keeping tab, LF, and CR. */
+/** Strip XML 1.0 illegal characters, keeping tab, LF, and CR. */
 export function stripXmlIllegalChars(value: string): string {
   let output = "";
   for (const char of value) {
     const code = char.codePointAt(0);
-    if (code === undefined || isXmlIllegalControl(code)) {
+    if (code === undefined || isXmlIllegalChar(code)) {
       continue;
     }
     output += char;

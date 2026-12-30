@@ -1,6 +1,8 @@
 # Ready-to-copy TraceProof CI gate.
 # Keep this file under examples/ci. Do not install it as a live GitHub Actions workflow
 # unless the repository has Actions minutes available.
+#
+# Offline deterministic verification: llmCalls is always 0 and this job needs no LLM API keys.
 name: traceproof-gate
 
 on:
@@ -29,7 +31,14 @@ jobs:
           node packages/traceproof/dist/cli.js contract snapshot
           --cmd "node examples/broken-mcp-server/server.mjs"
           --out artifacts/candidate.json
-      - name: Contract diff
+      - name: Contract diff receipt
+        run: >
+          node packages/traceproof/dist/cli.js contract diff
+          --baseline artifacts/candidate.json
+          --candidate artifacts/candidate.json
+          --format json
+          > artifacts/contract-receipt.json
+      - name: Contract diff JUnit
         run: >
           node packages/traceproof/dist/cli.js contract diff
           --baseline artifacts/candidate.json
@@ -42,7 +51,13 @@ jobs:
           --cmd "node examples/broken-mcp-server/server.mjs"
           --requests examples/ci/requests.jsonl
           --out artifacts/cassette.jsonl
-      - name: Audit cassette
+      - name: Audit receipt
+        run: >
+          node packages/traceproof/dist/cli.js audit
+          --cassette artifacts/cassette.jsonl
+          --format json
+          > artifacts/audit-receipt.json
+      - name: Audit JUnit
         run: >
           node packages/traceproof/dist/cli.js audit
           --cassette artifacts/cassette.jsonl
@@ -65,3 +80,10 @@ jobs:
               --profile none \
               --ledger artifacts/chaos-ledger.jsonl \
               -- node examples/broken-mcp-server/server.mjs
+      - name: Upload proof receipt and JUnit artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: traceproof-proof
+          path: artifacts/
+          if-no-files-found: warn
