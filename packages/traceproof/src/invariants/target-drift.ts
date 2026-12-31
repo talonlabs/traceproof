@@ -12,11 +12,11 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 export function targetFingerprint(frame: CassetteFrame): string | undefined {
-  if (frame.kind === "event") {
+  if (frame.kind === "event" || frame.kind === "request") {
     if (frame.target) {
       return frame.target;
     }
-    if (frame.url) {
+    if (frame.kind === "event" && frame.url) {
       return frame.url;
     }
   }

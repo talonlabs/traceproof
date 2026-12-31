@@ -57,6 +57,7 @@ CI adapters:
 ```bash
 npx @talonlabs/traceproof audit --cassette cassette.jsonl --format junit
 npx @talonlabs/traceproof contract diff --baseline baseline.json --candidate candidate.json --format github-summary
+npx @talonlabs/traceproof compare --baseline baseline.jsonl --candidate candidate.jsonl --spec assertions.json --format github-summary
 ```
 
 Copy the example CI gate from [`examples/ci/traceproof-gate.yml`](https://github.com/talonlabs/traceproof/blob/main/examples/ci/traceproof-gate.yml). It runs offline with `llmCalls: 0`, emits JUnit XML, appends a Markdown summary, and uploads the proof receipt.
@@ -68,6 +69,8 @@ Copy the example CI gate from [`examples/ci/traceproof-gate.yml`](https://github
 ```ts
 import {
   auditCassette,
+  compareCassettes,
+  convertToolCallTrace,
   convertVtbTrace,
   diffContracts,
   replayCassette,

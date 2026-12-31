@@ -155,7 +155,7 @@ export async function handshakeAndListTools(command: string): Promise<{
       params: {
         protocolVersion: "2024-11-05",
         capabilities: {},
-        clientInfo: { name: "traceproof", version: "0.2.1" },
+        clientInfo: { name: "traceproof", version: "0.3.0" },
       },
     });
     const initialize = await session.waitFor(1);

@@ -1,6 +1,6 @@
 {
   "name": "@talonlabs/traceproof",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Deterministic 4-Layer QA SOP and proof-gated test harness for AI agents and MCP servers",
   "license": "MIT",
   "repository": {

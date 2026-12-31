@@ -120,13 +120,7 @@ export async function recordCassette(options: {
   }
 
   const sealed = sealCassette(frames);
-  const serialized = serializeCassette(sealed);
-  const redactedFile = redactValue(serialized);
-  writeFileSync(
-    options.outPath,
-    typeof redactedFile === "string" ? redactedFile : serialized,
-    "utf8",
-  );
+  writeFileSync(options.outPath, serializeCassette(sealed), "utf8");
 
   return sealReceipt({
     schema: "traceproof.receipt.v1",

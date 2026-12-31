@@ -18,7 +18,7 @@ export interface ContractSnapshot {
 export interface CassetteHeader {
   kind: "header";
   version: 1;
-  source: "traceproof" | "vtb";
+  source: "traceproof" | "vtb" | "tool-calls";
   recordedAt: string;
 }
 
@@ -30,6 +30,7 @@ export interface CassetteRequest {
   id?: string | number | null;
   tool?: string;
   args?: unknown;
+  target?: string;
   raw?: unknown;
 }
 

@@ -9,6 +9,7 @@ TraceProof 把 Agent 与 MCP 的质量当作 **失败即关闭（Fail-Closed）�
 - 本地 stdio MCP Server
 - 以脱敏 JSONL cassette 记录的 Agent 工具轨迹
 - 通过 `--from-vtb-trace` 转换的 VTB（`@talonlabs/mcp --trace-file`）轨迹
+- 通过 `traceproof import` 或 `--from-tool-calls` 转换的 OpenAI、Anthropic 或通用 tool-call 轨迹
 
 CI 门禁不得依赖实时大模型调用。正确做法是：录一次、先脱敏、再离线回放。
 
@@ -52,14 +53,17 @@ traceproof contract probe --cmd "<mcp command>" --format json
    - 从未调用 `forbiddenTools`
    - `maxSteps`、`maxTokens`、`maxLatencyMs`
    - **任务结果**：`outcomes.writeCounts`、`outcomes.uniqueWrites`、`outcomes.noDuplicateSideEffects`、`outcomes.finalState`
-5. VTB 轨迹先用 `--from-vtb-trace` 转换再回放。
+5. VTB 轨迹先用 `--from-vtb-trace` 转换再回放。OpenAI、Anthropic 或通用 tool-call 轨迹用 `traceproof import` 或 `--from-tool-calls` 转换。
 
 只检查轨迹形状不够。即使工具顺序正确，只要写入提交了两次、幂等键被重复使用，或最终资源状态与规格不符，回放仍然失败。`finalState` 必须在最后一次变更调用之后观察，包括 `set_status` 这类工具，以及任何会改变已记录资源状态的后续结果。过期读取失败关闭。
 
 ```bash
 traceproof record --cmd "<mcp command>" --requests requests.jsonl --out cassette.jsonl
 traceproof replay --cassette cassette.jsonl --spec assertions.json --format json
+traceproof compare --baseline baseline.jsonl --candidate candidate.jsonl --spec assertions.json --format json
 ```
+
+迭代提示词、模型或工具实现时，`traceproof compare` 会校验两份 cassette 的 SHA-256 footer，再对比工具序列、变更类写入次数、重复副作用、最终状态，以及候选轨迹新引入的不变量违规。
 
 **通过标准：** cassette 完整性校验通过，全部断言成立，回执 `llmCalls: 0`。
 

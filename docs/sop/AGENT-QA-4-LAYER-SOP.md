@@ -9,6 +9,7 @@ Use this SOP for:
 - Local stdio MCP servers
 - Agent tool trajectories recorded as redacted JSONL cassettes
 - VTB (`@talonlabs/mcp --trace-file`) traces converted with `--from-vtb-trace`
+- OpenAI, Anthropic, or generic tool-call traces converted with `traceproof import` or `--from-tool-calls`
 
 Do not use live model calls as a CI gate. Record once, redact, replay offline.
 
@@ -52,14 +53,17 @@ traceproof contract probe --cmd "<mcp command>" --format json
    - `forbiddenTools` never invoked
    - `maxSteps`, `maxTokens`, `maxLatencyMs`
    - **task outcomes**: `outcomes.writeCounts`, `outcomes.uniqueWrites`, `outcomes.noDuplicateSideEffects`, and `outcomes.finalState`
-5. Convert VTB traces with `--from-vtb-trace` before replay.
+5. Convert VTB traces with `--from-vtb-trace` before replay. Convert OpenAI, Anthropic, or generic tool-call traces with `traceproof import` or `--from-tool-calls`.
 
 Trajectory shape is not enough. A cassette that called the right tools still fails if the write committed twice, the idempotency key was reused, or the final resource state does not match the spec. `finalState` must be observed after the last mutating call, including tools such as `set_status` and any later result that changes recorded resource state. A stale read fails closed.
 
 ```bash
 traceproof record --cmd "<mcp command>" --requests requests.jsonl --out cassette.jsonl
 traceproof replay --cassette cassette.jsonl --spec assertions.json --format json
+traceproof compare --baseline baseline.jsonl --candidate candidate.jsonl --spec assertions.json --format json
 ```
+
+When iterating on prompts, models, or tool implementations, `traceproof compare` verifies both cassette SHA-256 footers, then diffs tool sequence, mutating write counts, duplicate side effects, final state, and **new** invariant violations introduced by the candidate.
 
 **Pass criteria:** cassette integrity verifies, every assertion holds, and the receipt reports `llmCalls: 0`.
 

@@ -23,6 +23,7 @@ Copy this checklist into the pull request. Every box must be checked, and every 
 - [ ] Secrets are redacted in memory **before** disk write
 - [ ] `traceproof replay --cassette cassette.jsonl --spec assertions.json --format json` passes
 - [ ] VTB traces, if used, are converted with `--from-vtb-trace`
+- [ ] OpenAI, Anthropic, or generic tool-call traces, if used, are converted with `traceproof import` or `--from-tool-calls`
 
 ## Layer 3 — Invariants
 

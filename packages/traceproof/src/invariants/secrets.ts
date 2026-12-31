@@ -1,4 +1,4 @@
-import { scanCredentialFields, scanSecrets } from "../cassette/redact.js";
+import { scanCredentialFields } from "../cassette/redact.js";
 import { type Finding, createFinding } from "../receipt.js";
 import type { CassetteFrame } from "../types.js";
 
@@ -8,11 +8,29 @@ const PII_PATTERNS: Array<{ id: string; re: RegExp }> = [
   { id: "cn-id", re: /\b\d{17}[\dXx]\b/g },
 ];
 
+function collectStrings(value: unknown, into: string[]): void {
+  if (typeof value === "string") {
+    into.push(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectStrings(item, into);
+    }
+    return;
+  }
+  if (value && typeof value === "object") {
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      into.push(key);
+      collectStrings(nested, into);
+    }
+  }
+}
+
 export function scanSecretLeaks(frames: CassetteFrame[]): Finding[] {
   const findings: Finding[] = [];
   for (const frame of frames) {
-    const serialized = JSON.stringify(frame);
-    const hits = [...scanSecrets(serialized), ...scanCredentialFields(frame)];
+    const hits = scanCredentialFields(frame);
     for (const hit of hits) {
       findings.push(
         createFinding(
@@ -22,12 +40,19 @@ export function scanSecretLeaks(frames: CassetteFrame[]): Finding[] {
         ),
       );
     }
+    const parsedStrings: string[] = [];
+    collectStrings(frame, parsedStrings);
     for (const pii of PII_PATTERNS) {
-      const matches = serialized.match(pii.re);
-      if (matches && matches.length > 0) {
-        findings.push(
-          createFinding(3, "pii-leak", `Cassette contains ${pii.id} (${matches.length})`),
-        );
+      let count = 0;
+      for (const text of parsedStrings) {
+        const matcher = new RegExp(pii.re.source, pii.re.flags);
+        const matches = text.match(matcher);
+        if (matches) {
+          count += matches.length;
+        }
+      }
+      if (count > 0) {
+        findings.push(createFinding(3, "pii-leak", `Cassette contains ${pii.id} (${count})`));
       }
     }
   }

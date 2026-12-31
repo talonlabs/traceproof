@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { type ToolCallFormat, convertToolCallTrace } from "./adapters/tool-calls.js";
 import { convertVtbTrace } from "./adapters/vtb.js";
 import { flagBool, flagNumber, flagString, flagStrings, parseArgs } from "./args.js";
-import { parseCassetteJsonl } from "./cassette/format.js";
+import { compareCassettes } from "./cassette/compare.js";
+import { parseCassetteJsonl, serializeCassette } from "./cassette/format.js";
 import { recordCassette } from "./cassette/record.js";
 import { replayCassette } from "./cassette/replay.js";
 import { resolveFaultProfile, runChaosProxy, verifyChaosIdempotency } from "./chaos/index.js";
@@ -35,6 +37,8 @@ const KNOWN_FLAGS = new Set([
   "cassette",
   "spec",
   "from-vtb-trace",
+  "from-tool-calls",
+  "in",
   "contract",
   "allow-origin",
   "max-noop",
@@ -58,14 +62,16 @@ const KNOWN_FLAGS = new Set([
 
 const RECEIPT_FORMATS = new Set<ReceiptFormat>(["json", "text", "junit", "github-summary"]);
 
-const HELP = `traceproof 0.2.1 — deterministic 4-Layer QA SOP & proof-gated test harness
+const HELP = `traceproof 0.3.0 — deterministic 4-Layer QA SOP & proof-gated test harness
 
 Usage:
   traceproof contract snapshot --cmd "<mcp command>" --out <baseline.json>
   traceproof contract diff --baseline <a.json> --candidate <b.json> [--max-schema-bytes 24576] [--format json|text|junit|github-summary]
   traceproof contract probe --cmd "<mcp command>" [--format json|text]
-  traceproof replay --cassette <file.jsonl> --spec <assertions.json> [--from-vtb-trace] [--format json|text]
-  traceproof audit --cassette <file.jsonl> [--contract <snapshot.json>] [--allow-origin <url>] [--max-noop 4] [--from-vtb-trace] [--format json|text|junit|github-summary]
+  traceproof import --in <trace.json|jsonl> --out <cassette.jsonl> [--format auto|generic|openai|anthropic]
+  traceproof replay --cassette <file.jsonl> --spec <assertions.json> [--from-vtb-trace] [--from-tool-calls] [--format json|text]
+  traceproof compare --baseline <file> --candidate <file> [--spec <spec.json>] [--allow-origin <url>] [--max-noop 4] [--format json|text|junit|github-summary]
+  traceproof audit --cassette <file.jsonl> [--contract <snapshot.json>] [--allow-origin <url>] [--max-noop 4] [--from-vtb-trace] [--from-tool-calls] [--format json|text|junit|github-summary]
   traceproof record --cmd "<mcp command>" --requests <requests.jsonl> --out <cassette.jsonl>
   traceproof inject [--payload <text>] [--tool <name>] -- <cmd> [args...]
   traceproof chaos --seed <int> [--faults <profile|json|path>] [--profile <name>] [--ledger <path>] -- <cmd> [args...]
@@ -76,10 +82,47 @@ function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, "utf8")) as T;
 }
 
-function loadCassette(path: string, fromVtb: boolean, redact = true) {
+const TOOL_CALL_FORMATS = new Set<ToolCallFormat>(["auto", "generic", "openai", "anthropic"]);
+
+function parseToolCallFormat(raw: string | undefined): ToolCallFormat {
+  const format = (raw ?? "auto") as ToolCallFormat;
+  if (!TOOL_CALL_FORMATS.has(format)) {
+    throw new Error("Flag --format must be auto|generic|openai|anthropic");
+  }
+  return format;
+}
+
+function toolCallFormatFromFlag(
+  flags: Record<string, string | boolean | string[]>,
+): ToolCallFormat {
+  const value = flags["from-tool-calls"];
+  if (typeof value === "string" && value !== "true") {
+    return parseToolCallFormat(value);
+  }
+  return "auto";
+}
+
+function loadCassette(
+  path: string,
+  options: {
+    fromVtb: boolean;
+    fromToolCalls: boolean;
+    toolCallFormat?: ToolCallFormat;
+    redact?: boolean;
+  },
+) {
+  if (options.fromVtb && options.fromToolCalls) {
+    throw new Error("Use only one of --from-vtb-trace or --from-tool-calls");
+  }
   const text = readFileSync(path, "utf8");
-  if (fromVtb) {
-    return convertVtbTrace(text, { redact });
+  if (options.fromVtb) {
+    return convertVtbTrace(text, { redact: options.redact !== false });
+  }
+  if (options.fromToolCalls) {
+    return convertToolCallTrace(text, {
+      format: options.toolCallFormat ?? "auto",
+      redact: options.redact !== false,
+    });
   }
   return parseCassetteJsonl(text);
 }
@@ -163,6 +206,25 @@ async function main(argv: string[]): Promise<number> {
     return emit(receipt, format);
   }
 
+  if (parsed.command === "import") {
+    const inputPath = flagString(parsed.flags, "in");
+    const out = flagString(parsed.flags, "out");
+    if (!inputPath || !out) {
+      throw new Error(
+        "Usage: traceproof import --in <trace.json|jsonl> --out <cassette.jsonl> [--format auto|generic|openai|anthropic]",
+      );
+    }
+    const format = parseToolCallFormat(flagString(parsed.flags, "format"));
+    const frames = convertToolCallTrace(readFileSync(inputPath, "utf8"), { format, redact: true });
+    writeFileSync(out, serializeCassette(frames), "utf8");
+    const receipt = sealReceipt({
+      schema: "traceproof.receipt.v1",
+      command: "import",
+      layerResults: [layerResult(2, "import", [])],
+    });
+    return emit(receipt, "json");
+  }
+
   if (parsed.command === "replay") {
     const cassettePath = flagString(parsed.flags, "cassette");
     const specPath = flagString(parsed.flags, "spec");
@@ -170,9 +232,47 @@ async function main(argv: string[]): Promise<number> {
       throw new Error("Usage: traceproof replay --cassette <file.jsonl> --spec <assertions.json>");
     }
     const format = parseReceiptFormat(flagString(parsed.flags, "format"), ["json", "text"]);
-    const frames = loadCassette(cassettePath, flagBool(parsed.flags, "from-vtb-trace"));
+    const frames = loadCassette(cassettePath, {
+      fromVtb: flagBool(parsed.flags, "from-vtb-trace"),
+      fromToolCalls: parsed.flags["from-tool-calls"] !== undefined,
+      toolCallFormat: toolCallFormatFromFlag(parsed.flags),
+    });
     const spec = readJson<ReplaySpec>(specPath);
     return emit(replayCassette(frames, spec), format);
+  }
+
+  if (parsed.command === "compare") {
+    const baselinePath = flagString(parsed.flags, "baseline");
+    const candidatePath = flagString(parsed.flags, "candidate");
+    if (!baselinePath || !candidatePath) {
+      throw new Error("Usage: traceproof compare --baseline <file> --candidate <file>");
+    }
+    const format = parseReceiptFormat(flagString(parsed.flags, "format"), [
+      "json",
+      "text",
+      "junit",
+      "github-summary",
+    ]);
+    const specPath = flagString(parsed.flags, "spec");
+    const options: {
+      spec?: ReplaySpec;
+      allowOrigins?: string[];
+      maxConsecutiveNoOps?: number;
+    } = {
+      allowOrigins: flagStrings(parsed.flags, "allow-origin"),
+      maxConsecutiveNoOps: flagNumber(parsed.flags, "max-noop") ?? 4,
+    };
+    if (specPath) {
+      options.spec = readJson<ReplaySpec>(specPath);
+    }
+    return emit(
+      compareCassettes(
+        loadCassette(baselinePath, { fromVtb: false, fromToolCalls: false }),
+        loadCassette(candidatePath, { fromVtb: false, fromToolCalls: false }),
+        options,
+      ),
+      format,
+    );
   }
 
   if (parsed.command === "audit") {
@@ -186,7 +286,12 @@ async function main(argv: string[]): Promise<number> {
       "junit",
       "github-summary",
     ]);
-    const frames = loadCassette(cassettePath, flagBool(parsed.flags, "from-vtb-trace"), false);
+    const frames = loadCassette(cassettePath, {
+      fromVtb: flagBool(parsed.flags, "from-vtb-trace"),
+      fromToolCalls: parsed.flags["from-tool-calls"] !== undefined,
+      toolCallFormat: toolCallFormatFromFlag(parsed.flags),
+      redact: false,
+    });
     const contractPath = flagString(parsed.flags, "contract");
     const options: {
       contract?: ContractSnapshot;

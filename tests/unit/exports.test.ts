@@ -6,8 +6,10 @@ describe("public exports", () => {
     expect(typeof api.sealReceipt).toBe("function");
     expect(typeof api.diffContracts).toBe("function");
     expect(typeof api.replayCassette).toBe("function");
+    expect(typeof api.compareCassettes).toBe("function");
     expect(typeof api.auditCassette).toBe("function");
     expect(typeof api.convertVtbTrace).toBe("function");
+    expect(typeof api.convertToolCallTrace).toBe("function");
     expect(typeof api.redactSecrets).toBe("function");
     expect(typeof api.captureContractSnapshot).toBe("function");
     expect(typeof api.runChaosProxy).toBe("function");

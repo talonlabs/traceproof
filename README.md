@@ -38,17 +38,17 @@ TraceProof is a deterministic 4-layer QA SOP and proof-gated test harness for AI
 
 ## Quickstart
 
-Requires Node.js >= 20. [`@talonlabs/traceproof@0.2.1`](https://www.npmjs.com/package/@talonlabs/traceproof) is published on npm and installs the `traceproof` binary.
+Requires Node.js >= 20. [`@talonlabs/traceproof@0.3.0`](https://www.npmjs.com/package/@talonlabs/traceproof) is published on npm and installs the `traceproof` binary.
 
 ```bash
-npm install --global @talonlabs/traceproof@0.2.1
+npm install --global @talonlabs/traceproof@0.3.0
 traceproof --help
 ```
 
 Or run it without installing:
 
 ```bash
-npx --yes @talonlabs/traceproof@0.2.1 --help
+npx --yes @talonlabs/traceproof@0.3.0 --help
 ```
 
 Snapshot and probe a local stdio MCP server:
@@ -111,6 +111,7 @@ traceproof contract probe --cmd "node examples/agent-acceptance-demo/server.mjs"
 ```bash
 traceproof record --cmd "node examples/broken-mcp-server/server.mjs" --requests requests.jsonl --out cassette.jsonl
 traceproof replay --cassette cassette.jsonl --spec assertions.json --format json
+traceproof compare --baseline baseline.jsonl --candidate candidate.jsonl --spec assertions.json --format json
 ```
 
 ### Layer 3: Audit + VTB import
@@ -122,6 +123,16 @@ traceproof audit --cassette examples/sample-vtb-trace/origin-escape.jsonl --from
 ```
 
 TraceProof can import traces from [VTB (Voice-to-Browser Middleware)](https://github.com/talonlabs/vtb-middleware). The VTB adapter maps `observe` / `act` / `status` / `cancel` events onto `vtb_observe`, `vtb_act`, `vtb_status`, and `vtb_cancel`, preserves origin from URLs, and re-seals the cassette with SHA-256.
+
+Non-MCP agents can import OpenAI, Anthropic, or generic tool-call traces the same way:
+
+```bash
+traceproof import --format auto --in agent-trace.jsonl --out cassette.jsonl
+traceproof replay --cassette agent-trace.jsonl --spec assertions.json --from-tool-calls --format json
+traceproof audit --cassette agent-trace.jsonl --from-tool-calls --allow-origin https://app.example.test --format json
+```
+
+The tool-call adapter accepts generic `{ tool, args, result, error, ts, approval?, origin? }` JSON/JSONL, OpenAI `tool_calls` plus `tool` role messages (including Responses `function_call` items), and Anthropic `tool_use` / `tool_result` blocks. Secrets and PII are redacted before SHA-256 sealing.
 
 ### Layer 4: Chaos proxy + CI formats
 
@@ -204,6 +215,8 @@ Scope and caveats:
 ```ts
 import {
   auditCassette,
+  compareCassettes,
+  convertToolCallTrace,
   convertVtbTrace,
   diffContracts,
   replayCassette,

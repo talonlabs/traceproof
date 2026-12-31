@@ -33,8 +33,19 @@ const SENSITIVE_KEYS = new Set([
   "clientsecret",
   "password",
   "passwd",
+  "pwd",
   "privatekey",
+  "sessionid",
 ]);
+
+const ASSIGNMENT_CATEGORY = "credential-assignment";
+const ASSIGNMENT_PLACEHOLDER = `[REDACTED:${ASSIGNMENT_CATEGORY}]`;
+
+interface SensitiveAssignment {
+  valueStart: number;
+  valueEnd: number;
+  replacement: string;
+}
 
 function globalize(re: RegExp): RegExp {
   const flags = re.flags.includes("g") ? re.flags : `${re.flags}g`;
@@ -72,6 +83,263 @@ function isNonEmptyCredentialValue(value: unknown): boolean {
   return false;
 }
 
+function isKeyChar(ch: string): boolean {
+  return (
+    (ch >= "A" && ch <= "Z") ||
+    (ch >= "a" && ch <= "z") ||
+    (ch >= "0" && ch <= "9") ||
+    ch === "_" ||
+    ch === "-"
+  );
+}
+
+function isKeyStart(ch: string): boolean {
+  return (ch >= "A" && ch <= "Z") || (ch >= "a" && ch <= "z") || ch === "_";
+}
+
+function isWhitespace(ch: string): boolean {
+  return ch === " " || ch === "\t" || ch === "\n" || ch === "\r";
+}
+
+function skipWhitespace(text: string, index: number): number {
+  let cursor = index;
+  while (cursor < text.length && isWhitespace(text.charAt(cursor))) {
+    cursor += 1;
+  }
+  return cursor;
+}
+
+const MAX_QUOTED_KEY_LENGTH = 64;
+const TYPE_DIFF_VALUE =
+  /^(?:string|number|integer|boolean|object|array|null|undefined|any|unknown)\s*->\s*(?:string|number|integer|boolean|object|array|null|undefined|any|unknown)$/i;
+
+function readQuoted(
+  text: string,
+  start: number,
+  quote: string,
+  escaped: boolean,
+  maxInner = Number.POSITIVE_INFINITY,
+): { inner: string; end: number; closed: boolean } {
+  let cursor = start;
+  while (cursor < text.length) {
+    if (cursor - start > maxInner) {
+      return { inner: text.slice(start, cursor), end: cursor, closed: false };
+    }
+    const ch = text.charAt(cursor);
+    if (escaped && ch === "\\" && text.charAt(cursor + 1) === "\\") {
+      cursor += 2;
+      continue;
+    }
+    if (ch === "\\" && cursor + 1 < text.length) {
+      const next = text.charAt(cursor + 1);
+      if (escaped && next === quote) {
+        return { inner: text.slice(start, cursor), end: cursor + 2, closed: true };
+      }
+      cursor += 2;
+      continue;
+    }
+    if (!escaped && ch === quote) {
+      return { inner: text.slice(start, cursor), end: cursor + 1, closed: true };
+    }
+    cursor += 1;
+  }
+  return { inner: text.slice(start, text.length), end: text.length, closed: false };
+}
+
+function readRedactedPlaceholder(text: string, start: number): number | undefined {
+  if (!text.startsWith("[REDACTED", start)) {
+    return undefined;
+  }
+  const close = text.indexOf("]", start);
+  if (close === -1) {
+    return undefined;
+  }
+  const placeholder = text.slice(start, close + 1);
+  return isRedactedPlaceholder(placeholder) ? close + 1 : undefined;
+}
+
+const BENIGN_UNQUOTED_VALUES = new Set([
+  "string",
+  "integer",
+  "number",
+  "boolean",
+  "object",
+  "array",
+  "null",
+  "undefined",
+]);
+
+function readUnquotedValue(text: string, start: number): { raw: string; end: number } {
+  let cursor = start;
+  while (cursor < text.length) {
+    const ch = text.charAt(cursor);
+    if (
+      ch === "," ||
+      ch === "}" ||
+      ch === "]" ||
+      ch === "&" ||
+      ch === "\n" ||
+      ch === "\r" ||
+      ch === '"' ||
+      ch === "'"
+    ) {
+      break;
+    }
+    cursor += 1;
+  }
+  let end = cursor;
+  while (end > start && isWhitespace(text.charAt(end - 1))) {
+    end -= 1;
+  }
+  return { raw: text.slice(start, end), end };
+}
+
+function isBenignUnquotedValue(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return true;
+  }
+  if (BENIGN_UNQUOTED_VALUES.has(trimmed.toLowerCase())) {
+    return true;
+  }
+  return TYPE_DIFF_VALUE.test(trimmed);
+}
+
+function quotedValueReplacement(quote: string, escaped: boolean, closed: boolean): string {
+  if (escaped) {
+    return closed
+      ? `\\${quote}${ASSIGNMENT_PLACEHOLDER}\\${quote}`
+      : `\\${quote}${ASSIGNMENT_PLACEHOLDER}`;
+  }
+  return closed ? `${quote}${ASSIGNMENT_PLACEHOLDER}${quote}` : `${quote}${ASSIGNMENT_PLACEHOLDER}`;
+}
+
+function findSensitiveAssignmentAt(text: string, index: number): SensitiveAssignment | undefined {
+  let cursor = index;
+  let escaped = false;
+  if (
+    text.charAt(cursor) === "\\" &&
+    (text.charAt(cursor + 1) === '"' || text.charAt(cursor + 1) === "'")
+  ) {
+    escaped = true;
+    cursor += 1;
+  }
+
+  let key = "";
+  const quote = text.charAt(cursor);
+  if (quote === '"' || quote === "'") {
+    const quoted = readQuoted(text, cursor + 1, quote, escaped, MAX_QUOTED_KEY_LENGTH);
+    if (!quoted.closed) {
+      return undefined;
+    }
+    key = quoted.inner;
+    cursor = quoted.end;
+  } else if (!escaped && isKeyStart(quote)) {
+    if (index > 0 && isKeyChar(text.charAt(index - 1))) {
+      return undefined;
+    }
+    let end = cursor + 1;
+    while (end < text.length && isKeyChar(text.charAt(end))) {
+      end += 1;
+    }
+    key = text.slice(cursor, end);
+    cursor = end;
+  } else {
+    return undefined;
+  }
+
+  if (!isSensitiveKey(key)) {
+    return undefined;
+  }
+
+  cursor = skipWhitespace(text, cursor);
+  const separator = text.charAt(cursor);
+  if (separator !== ":" && separator !== "=") {
+    return undefined;
+  }
+  cursor = skipWhitespace(text, cursor + 1);
+  if (cursor >= text.length) {
+    return undefined;
+  }
+
+  let valueEscaped = false;
+  let valueCursor = cursor;
+  if (
+    text.charAt(valueCursor) === "\\" &&
+    (text.charAt(valueCursor + 1) === '"' || text.charAt(valueCursor + 1) === "'")
+  ) {
+    valueEscaped = true;
+    valueCursor += 1;
+  }
+  const valueQuote = text.charAt(valueCursor);
+  if (valueQuote === '"' || valueQuote === "'") {
+    const quoted = readQuoted(text, valueCursor + 1, valueQuote, valueEscaped);
+    if (!isNonEmptyCredentialValue(quoted.inner)) {
+      return undefined;
+    }
+    return {
+      valueStart: cursor,
+      valueEnd: quoted.end,
+      replacement: quotedValueReplacement(valueQuote, valueEscaped, quoted.closed),
+    };
+  }
+
+  const placeholderEnd = readRedactedPlaceholder(text, cursor);
+  if (placeholderEnd !== undefined) {
+    return undefined;
+  }
+
+  const unquoted = readUnquotedValue(text, cursor);
+  if (
+    !isNonEmptyCredentialValue(unquoted.raw) ||
+    isBenignUnquotedValue(unquoted.raw) ||
+    unquoted.raw.startsWith("[REDACTED")
+  ) {
+    return undefined;
+  }
+  return {
+    valueStart: cursor,
+    valueEnd: unquoted.end,
+    replacement: ASSIGNMENT_PLACEHOLDER,
+  };
+}
+
+function collectSensitiveAssignments(text: string): SensitiveAssignment[] {
+  const assignments: SensitiveAssignment[] = [];
+  let index = 0;
+  while (index < text.length) {
+    const match = findSensitiveAssignmentAt(text, index);
+    if (match) {
+      assignments.push(match);
+      index = Math.max(match.valueEnd, index + 1);
+      continue;
+    }
+    index += 1;
+  }
+  return assignments;
+}
+
+export function redactSensitiveAssignments(input: string): { text: string; hits: RedactionHit[] } {
+  const assignments = collectSensitiveAssignments(input);
+  if (assignments.length === 0) {
+    return { text: input, hits: [] };
+  }
+  let text = "";
+  let cursor = 0;
+  for (const assignment of assignments) {
+    text += input.slice(cursor, assignment.valueStart);
+    text += assignment.replacement;
+    cursor = assignment.valueEnd;
+  }
+  text += input.slice(cursor);
+  return { text, hits: [{ category: ASSIGNMENT_CATEGORY, count: assignments.length }] };
+}
+
+export function scanSensitiveAssignments(input: string): RedactionHit[] {
+  const count = collectSensitiveAssignments(input).length;
+  return count > 0 ? [{ category: ASSIGNMENT_CATEGORY, count }] : [];
+}
+
 export function redactSecrets(input: string): { text: string; hits: RedactionHit[] } {
   let text = input;
   const hits: RedactionHit[] = [];
@@ -82,6 +350,11 @@ export function redactSecrets(input: string): { text: string; hits: RedactionHit
       hits.push({ category: rule.category, count: matches.length });
       text = text.replace(globalize(rule.re), `[REDACTED:${rule.category}]`);
     }
+  }
+  const assignments = redactSensitiveAssignments(text);
+  if (assignments.hits.length > 0) {
+    hits.push(...assignments.hits);
+    text = assignments.text;
   }
   return { text, hits };
 }
@@ -109,7 +382,10 @@ export function redactValue(value: unknown): unknown {
 }
 
 export function containsSecret(input: string): boolean {
-  return REPLACEMENTS.some((rule) => globalize(rule.re).test(input));
+  return (
+    REPLACEMENTS.some((rule) => globalize(rule.re).test(input)) ||
+    scanSensitiveAssignments(input).length > 0
+  );
 }
 
 export function scanSecrets(input: string): RedactionHit[] {
@@ -120,11 +396,16 @@ export function scanSecrets(input: string): RedactionHit[] {
       hits.push({ category: rule.category, count: matches.length });
     }
   }
+  hits.push(...scanSensitiveAssignments(input));
   return hits;
 }
 
 export function scanCredentialFields(value: unknown, path = "$"): RedactionHit[] {
   const hits: RedactionHit[] = [];
+  if (typeof value === "string") {
+    hits.push(...scanSecrets(value));
+    return hits;
+  }
   if (Array.isArray(value)) {
     for (const [index, item] of value.entries()) {
       hits.push(...scanCredentialFields(item, `${path}[${index}]`));
@@ -146,5 +427,5 @@ export function scanCredentialFields(value: unknown, path = "$"): RedactionHit[]
 }
 
 export function scanValueSecrets(value: unknown): RedactionHit[] {
-  return [...scanSecrets(JSON.stringify(value)), ...scanCredentialFields(value)];
+  return scanCredentialFields(value);
 }

@@ -11,6 +11,12 @@
 
 English documentation: [`README.md`](README.md)
 
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="TraceProof pnpm demo: one passing Proof Receipt followed by five planted-defect failing receipts" width="840">
+  <br>
+  <sub>源码检出后运行 <code>pnpm demo</code> 的输出：1 个通过的 Proof Receipt，以及 5 个失败即关闭的植入缺陷回执。演示使用脚本化的工单备注 Agent 和本地 stdio MCP Server，<code>llmCalls: 0</code>。</sub>
+</p>
+
 ## 四层 SOP
 
 | 层 | 名称 | 证明内容 |
@@ -45,6 +51,7 @@ traceproof contract diff --baseline /tmp/baseline.json --candidate /tmp/candidat
 ```bash
 traceproof record --cmd "node examples/broken-mcp-server/server.mjs" --requests requests.jsonl --out cassette.jsonl
 traceproof replay --cassette cassette.jsonl --spec assertions.json --format json
+traceproof compare --baseline baseline.jsonl --candidate candidate.jsonl --spec assertions.json --format json
 ```
 
 ### 第 3 层 — 审计 + VTB 导入
@@ -56,6 +63,16 @@ traceproof audit --cassette examples/sample-vtb-trace/origin-escape.jsonl --from
 ```
 
 VTB 适配器会把 `observe` / `act` / `status` / `cancel` 映射为 `vtb_observe`、`vtb_act`、`vtb_status`、`vtb_cancel`，从 URL 保留 origin，并用 SHA-256 重新密封 cassette。
+
+非 MCP 业务智能体可以用同样方式导入 OpenAI、Anthropic 或通用 tool-call 轨迹：
+
+```bash
+traceproof import --format auto --in agent-trace.jsonl --out cassette.jsonl
+traceproof replay --cassette agent-trace.jsonl --spec assertions.json --from-tool-calls --format json
+traceproof audit --cassette agent-trace.jsonl --from-tool-calls --allow-origin https://app.example.test --format json
+```
+
+tool-call 适配器接受通用 `{ tool, args, result, error, ts, approval?, origin? }` JSON/JSONL、OpenAI `tool_calls` 与 `tool` 角色消息（含 Responses `function_call`），以及 Anthropic `tool_use` / `tool_result` 块。密封前会脱敏密钥与 PII。
 
 ### 第 4 层 — 混沌代理 + CI 格式
 
@@ -76,6 +93,8 @@ traceproof contract diff --baseline /tmp/baseline.json --candidate /tmp/candidat
 ```ts
 import {
   auditCassette,
+  compareCassettes,
+  convertToolCallTrace,
   convertVtbTrace,
   diffContracts,
   replayCassette,
