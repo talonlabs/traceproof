@@ -7,10 +7,11 @@ function run(command, args, options = {}) {
     env: options.env ?? process.env,
     timeout: options.timeout ?? 120000,
   });
+  const spawnError = result.error instanceof Error ? result.error.message : "";
   return {
     status: result.status ?? 1,
     stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
+    stderr: result.stderr || spawnError,
   };
 }
 

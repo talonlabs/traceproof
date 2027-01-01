@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   COMMENT_MARKER,
@@ -66,6 +66,30 @@ function cassetteWith(
 
 function pathWithoutPnpm(): string {
   return ["/exec-daemon", "/usr/bin", "/bin"].join(":");
+}
+
+function findExecutable(name: string): string {
+  const seen = new Set<string>();
+  const directories = [dirname(process.execPath), ...(process.env["PATH"] ?? "").split(delimiter)];
+  for (const directory of directories) {
+    if (!directory || seen.has(directory)) {
+      continue;
+    }
+    seen.add(directory);
+    const candidate = join(directory, name);
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return "";
+}
+
+function commandPath(binary: string, env: NodeJS.ProcessEnv): string {
+  const result = spawnSync("bash", ["-c", `command -v ${binary} || true`], {
+    encoding: "utf8",
+    env,
+  });
+  return result.stdout.trim();
 }
 
 describe("P0/P2 redaction and markdown hardening", () => {
@@ -315,17 +339,29 @@ describe("P0/P2 redaction and markdown hardening", () => {
 
 describe("P1 package manager resolution", () => {
   it("resolves pnpm through corepack or npx when pnpm is absent from PATH", () => {
-    const env = { ...process.env, PATH: pathWithoutPnpm() };
-    const which = spawnSync("bash", ["-c", "command -v pnpm || true"], {
-      encoding: "utf8",
-      env,
+    withTempDir("traceproof-setup-node-bin-", (binDir) => {
+      for (const name of ["node", "corepack", "npx"] as const) {
+        const source = findExecutable(name);
+        expect(source, `${name} must be installed to simulate setup-node`).not.toBe("");
+        symlinkSync(source, join(binDir, name));
+      }
+      expect(existsSync(join(binDir, "pnpm"))).toBe(false);
+
+      const env = { ...process.env, PATH: [binDir, "/usr/bin", "/bin"].join(":") };
+      expect(commandPath("pnpm", env)).toBe("");
+      expect(commandPath("node", env)).not.toBe("");
+      expect(commandPath("corepack", env)).not.toBe("");
+      expect(commandPath("npx", env)).not.toBe("");
+
+      const invocation = resolvePnpmInvocation(env);
+      expect(["corepack", "npx", "pnpm"]).toContain(invocation.command);
+      const version = runPnpm(["--version"], { env });
+      expect(
+        version.status,
+        `pnpm --version failed\nstdout:\n${version.stdout}\nstderr:\n${version.stderr}`,
+      ).toBe(0);
+      expect(version.stdout.trim().length).toBeGreaterThan(0);
     });
-    expect(which.stdout.trim()).toBe("");
-    const invocation = resolvePnpmInvocation(env);
-    expect(["corepack", "npx", "pnpm"]).toContain(invocation.command);
-    const version = runPnpm(["--version"], { env });
-    expect(version.status, version.stderr || version.stdout).toBe(0);
-    expect(version.stdout.trim().length).toBeGreaterThan(0);
   });
 
   it("runs the Action with dist present and pnpm absent from PATH", () => {
