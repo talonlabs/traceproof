@@ -1,5 +1,5 @@
 import { makeHeader, sealCassette } from "../cassette/format.js";
-import { isSensitiveKey, redactSecrets, redactValue } from "../cassette/redact.js";
+import { isSensitiveKey, redactEmails, redactSecrets, redactValue } from "../cassette/redact.js";
 import type { CassetteEvent, CassetteFrame, CassetteRequest, CassetteResponse } from "../types.js";
 
 export type ToolCallFormat = "auto" | "generic" | "openai" | "anthropic";
@@ -42,7 +42,6 @@ export interface NormalizedToolCall {
 }
 
 const PII_PATTERNS: Array<{ category: string; re: RegExp }> = [
-  { category: "email", re: /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi },
   { category: "phone", re: /(?:\+\d{1,3}[-.\s])\d{3}[-.\s]\d{3}[-.\s]\d{4}\b/g },
   { category: "phone", re: /\b\d{3}[-.\s]\d{3}[-.\s]\d{4}\b/g },
   { category: "ssn", re: /\b\d{3}-\d{2}-\d{4}\b/g },
@@ -112,7 +111,7 @@ function textFromContent(value: unknown): unknown {
 }
 
 function redactPiiString(value: string): string {
-  let text = value;
+  let text = redactEmails(value).text;
   for (const rule of PII_PATTERNS) {
     text = text.replace(rule.re, `[REDACTED:${rule.category}]`);
   }

@@ -279,7 +279,8 @@ export function compareCassettes(
     candidateState !== undefined &&
     canonicalJson(baselineState.value) !== canonicalJson(candidateState.value);
   const missingRead = (baselineState === undefined) !== (candidateState === undefined);
-  if (spec !== undefined || outputsDiffer || missingRead) {
+  const requireFinalState = spec?.outcomes?.finalState !== undefined;
+  if (requireFinalState || outputsDiffer || missingRead) {
     if (!candidateState) {
       compareFindings.push(
         createFinding(
@@ -310,6 +311,27 @@ export function compareCassettes(
 
   if (spec) {
     compareFindings.push(...assertCandidateSpec(candidateFrames, spec));
+    const candidateTrajectory = extractTrajectory(candidateFrames);
+    const totalTokens = candidateTrajectory.reduce((sum, step) => sum + step.tokens, 0);
+    if (spec.maxTokens !== undefined && totalTokens > spec.maxTokens) {
+      compareFindings.push(
+        createFinding(
+          2,
+          "max-tokens",
+          `Candidate trajectory used ${totalTokens} tokens, max is ${spec.maxTokens}`,
+        ),
+      );
+    }
+    const totalLatency = candidateTrajectory.reduce((sum, step) => sum + step.latencyMs, 0);
+    if (spec.maxLatencyMs !== undefined && totalLatency > spec.maxLatencyMs) {
+      compareFindings.push(
+        createFinding(
+          2,
+          "max-latency",
+          `Candidate trajectory latency ${totalLatency}ms exceeds max ${spec.maxLatencyMs}ms`,
+        ),
+      );
+    }
   }
 
   const baselineAudit = auditCassette(baselineFrames, toAuditOptions(options));

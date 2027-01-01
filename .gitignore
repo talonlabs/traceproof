@@ -6,3 +6,6 @@ coverage/
 *.tgz
 .tmp-pack/
 .vite/
+.traceproof/
+traceproof-report.md
+

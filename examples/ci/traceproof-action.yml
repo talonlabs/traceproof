@@ -1,0 +1,39 @@
+# Ready-to-copy TraceProof GitHub Action workflow.
+# Keep this file under examples/ci unless the repository wants a live PR gate.
+#
+# Offline deterministic verification: llmCalls is always 0 and this job needs no LLM API keys.
+name: traceproof-action
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  traceproof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: TraceProof regression gate
+        id: traceproof
+        uses: talonlabs/traceproof@v0.4.0
+        with:
+          baseline: traces/baseline.jsonl
+          candidate: traces/candidate.jsonl
+          spec: traces/assertions.json
+          comment-on-pr: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload TraceProof report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: traceproof-report
+          path: ${{ steps.traceproof.outputs.report_path }}
+          if-no-files-found: warn

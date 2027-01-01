@@ -18,6 +18,9 @@ describe("public exports", () => {
     expect(typeof api.injectObservation).toBe("function");
     expect(typeof api.mulberry32).toBe("function");
     expect(typeof api.formatJunit).toBe("function");
+    expect(typeof api.formatMarkdownReport).toBe("function");
+    expect(typeof api.formatCompareMarkdown).toBe("function");
+    expect(typeof api.summarizeCompare).toBe("function");
     expect(api.DEFAULT_MAX_SCHEMA_BYTES).toBe(24576);
   });
 });

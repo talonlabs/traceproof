@@ -1,0 +1,36 @@
+# Example TraceProof Action workflow. This repository keeps the live check on
+# workflow_dispatch so private forks do not spend Actions minutes on every push.
+# Copy examples/ci/traceproof-action.yml to gate product pull requests.
+name: TraceProof Action example
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  traceproof:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: TraceProof regression gate
+        id: traceproof
+        uses: ./
+        with:
+          baseline: examples/sample-vtb-trace/pass.jsonl
+          candidate: examples/sample-vtb-trace/pass.jsonl
+          spec: examples/sample-vtb-trace/replay-spec.json
+          from-vtb-trace: true
+          allow-origin: https://app.example.test
+          comment-on-pr: false
+          cli-path: packages/traceproof/dist/cli.js

@@ -265,6 +265,14 @@ describe("compareCassettes", () => {
     );
   });
 
+  it("passes identical event-only traces when the spec does not require a final read", () => {
+    const baseline = ticketCassette();
+    const receipt = compareCassettes(baseline, baseline, {
+      spec: { expectedSequence: ["observe_ticket", "write_note", "get_ticket"] },
+    });
+    expect(receipt.verdict).toBe("pass");
+  });
+
   it("does not flag invariant violations already present in the baseline", () => {
     const leak = dummyOpenAiKey();
     const baseline = ticketCassette({ leak, redact: false });
@@ -357,6 +365,19 @@ describe("cli compare", () => {
       expect(summary.stdout).toContain("| Field | Value |");
       expect(summary.stdout).toContain("| verdict | pass |");
       expect(summary.stdout).toContain("| Layer | Name | Verdict | Findings |");
+
+      const markdown = runCli([
+        "compare",
+        "--baseline",
+        baselinePath,
+        "--candidate",
+        candidatePath,
+        "--format",
+        "markdown",
+      ]);
+      expect(markdown.status).toBe(0);
+      expect(markdown.stdout).toContain("## TraceProof regression gate: PASS");
+      expect(markdown.stdout).toContain("| steps |");
     });
   });
 

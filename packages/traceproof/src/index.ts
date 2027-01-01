@@ -33,7 +33,21 @@ export type {
   FaultType,
   LedgerEntry,
 } from "./chaos/index.js";
-export { formatGithubSummary, formatJunit } from "./ci-format.js";
+export {
+  finalizeMarkdown,
+  formatCompareMarkdown,
+  formatGithubSummary,
+  formatJunit,
+  formatMarkdownReport,
+  sanitizeMarkdownText,
+} from "./ci-format.js";
+export {
+  secretFindings,
+  summarizeCompare,
+  type CompareReportInput,
+  type CompareReportStats,
+  type ToolCallDelta,
+} from "./cassette/compare-report.js";
 export {
   parseCassetteJsonl,
   sealCassette,
@@ -41,7 +55,18 @@ export {
   verifyCassetteIntegrity,
 } from "./cassette/format.js";
 export { recordCassette } from "./cassette/record.js";
-export { containsSecret, redactSecrets, redactValue, scanSecrets } from "./cassette/redact.js";
+export {
+  containsSecret,
+  isSensitiveKey,
+  countEmails,
+  findEmailSpans,
+  redactEmails,
+  redactPii,
+  redactSecrets,
+  redactValue,
+  scanPii,
+  scanSecrets,
+} from "./cassette/redact.js";
 export { assertOutcomes, extractSuccessfulCalls } from "./cassette/outcomes.js";
 export { compareCassettes, type CompareOptions } from "./cassette/compare.js";
 export { extractTrajectory, replayCassette } from "./cassette/replay.js";

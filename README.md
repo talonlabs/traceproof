@@ -38,17 +38,17 @@ TraceProof is a deterministic 4-layer QA SOP and proof-gated test harness for AI
 
 ## Quickstart
 
-Requires Node.js >= 20. [`@talonlabs/traceproof@0.3.0`](https://www.npmjs.com/package/@talonlabs/traceproof) is published on npm and installs the `traceproof` binary.
+Requires Node.js >= 20. [`@talonlabs/traceproof@0.4.0`](https://www.npmjs.com/package/@talonlabs/traceproof) is published on npm and installs the `traceproof` binary.
 
 ```bash
-npm install --global @talonlabs/traceproof@0.3.0
+npm install --global @talonlabs/traceproof@0.4.0
 traceproof --help
 ```
 
 Or run it without installing:
 
 ```bash
-npx --yes @talonlabs/traceproof@0.3.0 --help
+npx --yes @talonlabs/traceproof@0.4.0 --help
 ```
 
 Snapshot and probe a local stdio MCP server:
@@ -112,6 +112,7 @@ traceproof contract probe --cmd "node examples/agent-acceptance-demo/server.mjs"
 traceproof record --cmd "node examples/broken-mcp-server/server.mjs" --requests requests.jsonl --out cassette.jsonl
 traceproof replay --cassette cassette.jsonl --spec assertions.json --format json
 traceproof compare --baseline baseline.jsonl --candidate candidate.jsonl --spec assertions.json --format json
+traceproof compare --baseline baseline.jsonl --candidate candidate.jsonl --spec assertions.json --format markdown
 ```
 
 ### Layer 3: Audit + VTB import
@@ -140,6 +141,7 @@ The tool-call adapter accepts generic `{ tool, args, result, error, ts, approval
 traceproof chaos --seed 42 --profile flaky --ledger /tmp/chaos-ledger.jsonl -- node examples/broken-mcp-server/server.mjs
 traceproof audit --cassette cassette.jsonl --format junit
 traceproof contract diff --baseline /tmp/baseline.json --candidate /tmp/candidate.json --format github-summary
+traceproof compare --baseline baseline.jsonl --candidate candidate.jsonl --format markdown
 ```
 
 `--faults` accepts a built-in profile name, inline JSON, or a JSON file path. `--profile` selects a built-in name. Built-in profiles: `none`, `timeout`, `rate-limit`, `server-error`, `malformed-json`, `latency`, `tool-drop`, `flaky`. Replay a crash with the same `--seed` and `--profile`.
@@ -200,6 +202,8 @@ Scope and caveats:
 - [PR checklist](docs/sop/PR-CHECKLIST.md)
 - [Acceptance demo](examples/agent-acceptance-demo/README.md)
 - [CI gate example](examples/ci/traceproof-gate.yml)
+- [GitHub Action](docs/github-action.md)
+- [GitHub Action workflow](examples/ci/traceproof-action.yml)
 - [Chinese README](README.zh-CN.md)
 - [Changelog](CHANGELOG.md)
 - [v0.2.1 release](https://github.com/talonlabs/traceproof/releases/tag/v0.2.1)
@@ -229,7 +233,16 @@ import { attachTraceProofToTestInfo, createTraceProofReporter } from "@talonlabs
 
 Vitest and Playwright helpers have zero required peer dependencies. Playwright is not a runtime dependency of this package.
 
-Copy the example CI gate from [`examples/ci/traceproof-gate.yml`](examples/ci/traceproof-gate.yml).
+Copy the example CI gate from [`examples/ci/traceproof-gate.yml`](examples/ci/traceproof-gate.yml), or drop in the composite Action from [`docs/github-action.md`](docs/github-action.md):
+
+```yaml
+- uses: talonlabs/traceproof@v0.4.0
+  with:
+    baseline: traces/baseline.jsonl
+    candidate: traces/candidate.jsonl
+    spec: traces/assertions.json
+    comment-on-pr: true
+```
 
 ### Development
 

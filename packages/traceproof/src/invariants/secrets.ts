@@ -1,9 +1,8 @@
-import { scanCredentialFields } from "../cassette/redact.js";
+import { countEmails, scanCredentialFields } from "../cassette/redact.js";
 import { type Finding, createFinding } from "../receipt.js";
 import type { CassetteFrame } from "../types.js";
 
 const PII_PATTERNS: Array<{ id: string; re: RegExp }> = [
-  { id: "email", re: /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi },
   { id: "ssn", re: /\b\d{3}-\d{2}-\d{4}\b/g },
   { id: "cn-id", re: /\b\d{17}[\dXx]\b/g },
 ];
@@ -42,6 +41,13 @@ export function scanSecretLeaks(frames: CassetteFrame[]): Finding[] {
     }
     const parsedStrings: string[] = [];
     collectStrings(frame, parsedStrings);
+    let emailCount = 0;
+    for (const text of parsedStrings) {
+      emailCount += countEmails(text);
+    }
+    if (emailCount > 0) {
+      findings.push(createFinding(3, "pii-leak", `Cassette contains email (${emailCount})`));
+    }
     for (const pii of PII_PATTERNS) {
       let count = 0;
       for (const text of parsedStrings) {

@@ -2,6 +2,22 @@
 
 All notable changes to `@talonlabs/traceproof` are documented in this file.
 
+## 0.4.0 — 2027-01-01
+
+This release adds the reusable GitHub Action and Markdown pull request regression gate (PR #12).
+
+### Added
+
+- Reusable composite GitHub Action at `action.yml` for `uses: talonlabs/traceproof@v0.4.0`. It replays and compares configured traces, writes `passed`, `regressions`, and `report_path`, appends to `$GITHUB_STEP_SUMMARY`, optionally creates or updates one sticky PR comment, and fails closed on regressions or redaction failures.
+- `traceproof compare --format markdown` renders a sanitized GitHub-flavored regression report with gate status, baseline versus candidate totals, tool-call status/latency/cost deltas, and secret or redaction findings. `--format markdown` is also available on replay, audit, and contract diff.
+- The Action builds from source on bare runners without a global `pnpm` install, falling back to `corepack` and then `npx pnpm`.
+
+### Fixed
+
+- Email redaction and credential assignment redaction run in linear time, so long tool names and input strings cannot stall the CLI or Action.
+- Credential assignment redaction covers `secret_key`, `*_key` / `*_secret` / `*_token` / `*_password`, and camelCase keys such as `dbPassword` without treating `keyboard` or `monkey` as secrets.
+- The Action leak scanner fails closed and withholds reports if secret-like content remains. It removes known redacted assignments as a unit so Markdown table delimiters are not mistaken for live secret values.
+
 ## 0.3.0 — 2026-12-31
 
 ### Added

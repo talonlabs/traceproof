@@ -1,0 +1,105 @@
+name: TraceProof
+description: Gate pull requests with deterministic AI agent trace replay, compare, and redacted Markdown regression reports.
+author: Talon Labs
+branding:
+  icon: check-circle
+  color: purple
+inputs:
+  baseline:
+    description: Path to the baseline cassette or trace. Required for compare.
+    required: false
+    default: ""
+  candidate:
+    description: Path to the candidate cassette or trace. Alias of cassette.
+    required: false
+    default: ""
+  cassette:
+    description: Path to the candidate cassette when running replay without a separate candidate input.
+    required: false
+    default: ""
+  spec:
+    description: Optional replay/compare assertion spec. When set, the candidate is replayed offline.
+    required: false
+    default: ""
+  allow-origin:
+    description: Comma-separated origins allowed by Layer 3 origin checks.
+    required: false
+    default: ""
+  max-noop:
+    description: Maximum consecutive no-op tool calls.
+    required: false
+    default: "4"
+  from-vtb-trace:
+    description: Convert VTB traces to TraceProof cassettes before replay/compare.
+    required: false
+    default: "false"
+  from-tool-calls:
+    description: Convert OpenAI, Anthropic, or generic tool-call traces before replay/compare.
+    required: false
+    default: "false"
+  comment-on-pr:
+    description: Create or update a single sticky pull request comment with the Markdown report.
+    required: false
+    default: "false"
+  github-token:
+    description: Token used to upsert the sticky PR comment. Defaults to github.token.
+    required: false
+    default: ${{ github.token }}
+  report-path:
+    description: File path for the Markdown regression report.
+    required: false
+    default: traceproof-report.md
+  working-directory:
+    description: Directory used to resolve trace, spec, and report paths.
+    required: false
+    default: "."
+  fail-on-regression:
+    description: Fail the job when compare, replay, or redaction checks fail.
+    required: false
+    default: "true"
+  cli-path:
+    description: Optional path to a traceproof CLI binary or dist/cli.js.
+    required: false
+    default: ""
+outputs:
+  passed:
+    description: "true when the gate passed"
+    value: ${{ steps.gate.outputs.passed }}
+  regressions:
+    description: Number of findings across replay, compare, and redaction receipts
+    value: ${{ steps.gate.outputs.regressions }}
+  report_path:
+    description: Path to the Markdown regression report
+    value: ${{ steps.gate.outputs.report_path }}
+runs:
+  using: composite
+  steps:
+    - name: Ensure a package manager for source builds
+      shell: bash
+      run: |
+        if ! command -v node >/dev/null 2>&1; then
+          echo "TraceProof Action requires Node.js >= 20 on PATH" >&2
+          exit 1
+        fi
+        if command -v corepack >/dev/null 2>&1; then
+          corepack enable >/dev/null 2>&1 || true
+        fi
+    - name: Run TraceProof regression gate
+      id: gate
+      shell: bash
+      env:
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_CANDIDATE: ${{ inputs.candidate }}
+        INPUT_CASSETTE: ${{ inputs.cassette }}
+        INPUT_SPEC: ${{ inputs.spec }}
+        INPUT_ALLOW_ORIGIN: ${{ inputs.allow-origin }}
+        INPUT_MAX_NOOP: ${{ inputs.max-noop }}
+        INPUT_FROM_VTB_TRACE: ${{ inputs.from-vtb-trace }}
+        INPUT_FROM_TOOL_CALLS: ${{ inputs.from-tool-calls }}
+        INPUT_COMMENT_ON_PR: ${{ inputs.comment-on-pr }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUT_REPORT_PATH: ${{ inputs.report-path }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_FAIL_ON_REGRESSION: ${{ inputs.fail-on-regression }}
+        INPUT_CLI_PATH: ${{ inputs.cli-path }}
+      run: node "${{ github.action_path }}/action/run.mjs"

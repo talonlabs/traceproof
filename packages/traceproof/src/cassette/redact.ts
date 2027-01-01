@@ -56,8 +56,180 @@ export function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[-_]/g, "");
 }
 
+const SENSITIVE_SUFFIXES = new Set([
+  "password",
+  "passwd",
+  "pwd",
+  "secret",
+  "token",
+  "key",
+  "apikey",
+  "accesskey",
+  "privatekey",
+  "accesstoken",
+  "refreshtoken",
+  "clientsecret",
+  "sessionid",
+]);
+
+function splitKeyParts(key: string): string[] {
+  const spaced = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1\0$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1\0$2");
+  return spaced
+    .split(/[-_\0]+/)
+    .filter((part) => part.length > 0)
+    .map((part) => part.toLowerCase());
+}
+
 export function isSensitiveKey(key: string): boolean {
-  return SENSITIVE_KEYS.has(normalizeKey(key));
+  if (SENSITIVE_KEYS.has(normalizeKey(key))) {
+    return true;
+  }
+  const parts = splitKeyParts(key);
+  if (parts.length < 2) {
+    return false;
+  }
+  const last = parts[parts.length - 1];
+  if (last !== undefined && (SENSITIVE_KEYS.has(last) || SENSITIVE_SUFFIXES.has(last))) {
+    return true;
+  }
+  const previous = parts[parts.length - 2];
+  if (previous !== undefined && last !== undefined) {
+    const pair = `${previous}${last}`;
+    return SENSITIVE_KEYS.has(pair) || SENSITIVE_SUFFIXES.has(pair);
+  }
+  return false;
+}
+
+const PII_PATTERNS: Array<{ category: string; re: RegExp }> = [
+  { category: "ssn", re: /\b\d{3}-\d{2}-\d{4}\b/g },
+  { category: "cn-id", re: /\b\d{17}[\dXx]\b/g },
+];
+
+function isEmailLocalChar(ch: string): boolean {
+  return (
+    (ch >= "A" && ch <= "Z") ||
+    (ch >= "a" && ch <= "z") ||
+    (ch >= "0" && ch <= "9") ||
+    ch === "." ||
+    ch === "_" ||
+    ch === "%" ||
+    ch === "+" ||
+    ch === "-"
+  );
+}
+
+function isEmailDomainChar(ch: string): boolean {
+  return (
+    (ch >= "A" && ch <= "Z") ||
+    (ch >= "a" && ch <= "z") ||
+    (ch >= "0" && ch <= "9") ||
+    ch === "." ||
+    ch === "-"
+  );
+}
+
+function isAsciiLetter(ch: string): boolean {
+  return (ch >= "A" && ch <= "Z") || (ch >= "a" && ch <= "z");
+}
+
+/** Linear-time email span scan around `@` so long non-email strings cannot ReDoS. */
+export function findEmailSpans(input: string): Array<{ start: number; end: number }> {
+  const spans: Array<{ start: number; end: number }> = [];
+  if (!input.includes("@")) {
+    return spans;
+  }
+  let searchFrom = 0;
+  while (searchFrom < input.length) {
+    const at = input.indexOf("@", searchFrom);
+    if (at < 0) {
+      break;
+    }
+    let start = at;
+    while (start > 0 && isEmailLocalChar(input.charAt(start - 1))) {
+      start -= 1;
+    }
+    if (start === at) {
+      searchFrom = at + 1;
+      continue;
+    }
+    let cursor = at + 1;
+    let lastDot = -1;
+    while (cursor < input.length && isEmailDomainChar(input.charAt(cursor))) {
+      if (input.charAt(cursor) === ".") {
+        lastDot = cursor;
+      }
+      cursor += 1;
+    }
+    const tld = lastDot >= 0 ? input.slice(lastDot + 1, cursor) : "";
+    if (lastDot > at + 1 && tld.length >= 2 && [...tld].every((ch) => isAsciiLetter(ch))) {
+      spans.push({ start, end: cursor });
+      searchFrom = cursor;
+      continue;
+    }
+    searchFrom = at + 1;
+  }
+  return spans;
+}
+
+export function countEmails(input: string): number {
+  return findEmailSpans(input).length;
+}
+
+export function redactEmails(input: string): { text: string; count: number } {
+  const spans = findEmailSpans(input);
+  if (spans.length === 0) {
+    return { text: input, count: 0 };
+  }
+  let text = "";
+  let cursor = 0;
+  for (const span of spans) {
+    text += input.slice(cursor, span.start);
+    text += "[REDACTED:email]";
+    cursor = span.end;
+  }
+  text += input.slice(cursor);
+  return { text, count: spans.length };
+}
+
+export function redactPii(input: string): { text: string; hits: RedactionHit[] } {
+  let text = input;
+  const hits: RedactionHit[] = [];
+  const emails = redactEmails(text);
+  if (emails.count > 0) {
+    hits.push({ category: "email", count: emails.count });
+    text = emails.text;
+  }
+  for (const rule of PII_PATTERNS) {
+    const matcher = new RegExp(
+      rule.re.source,
+      rule.re.flags.includes("g") ? rule.re.flags : `${rule.re.flags}g`,
+    );
+    const matches = text.match(matcher);
+    if (matches && matches.length > 0) {
+      hits.push({ category: rule.category, count: matches.length });
+      text = text.replace(new RegExp(rule.re.source, matcher.flags), `[REDACTED:${rule.category}]`);
+    }
+  }
+  return { text, hits };
+}
+
+export function scanPii(input: string): RedactionHit[] {
+  const hits: RedactionHit[] = [];
+  const emails = countEmails(input);
+  if (emails > 0) {
+    hits.push({ category: "email", count: emails });
+  }
+  for (const rule of PII_PATTERNS) {
+    const matches = input.match(
+      new RegExp(rule.re.source, rule.re.flags.includes("g") ? rule.re.flags : `${rule.re.flags}g`),
+    );
+    if (matches && matches.length > 0) {
+      hits.push({ category: rule.category, count: matches.length });
+    }
+  }
+  return hits;
 }
 
 export function isRedactedPlaceholder(value: unknown): boolean {
@@ -356,6 +528,11 @@ export function redactSecrets(input: string): { text: string; hits: RedactionHit
     hits.push(...assignments.hits);
     text = assignments.text;
   }
+  const pii = redactPii(text);
+  if (pii.hits.length > 0) {
+    hits.push(...pii.hits);
+    text = pii.text;
+  }
   return { text, hits };
 }
 
@@ -384,7 +561,8 @@ export function redactValue(value: unknown): unknown {
 export function containsSecret(input: string): boolean {
   return (
     REPLACEMENTS.some((rule) => globalize(rule.re).test(input)) ||
-    scanSensitiveAssignments(input).length > 0
+    scanSensitiveAssignments(input).length > 0 ||
+    scanPii(input).length > 0
   );
 }
 

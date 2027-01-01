@@ -1,5 +1,10 @@
 import { redactValue } from "./cassette/redact.js";
-import { formatGithubSummary, formatJunit, sanitizeReceipt } from "./ci-format.js";
+import {
+  formatGithubSummary,
+  formatJunit,
+  formatMarkdownReport,
+  sanitizeReceipt,
+} from "./ci-format.js";
 import { canonicalJson, sha256Hex } from "./hash.js";
 
 export type Verdict = "pass" | "fail";
@@ -101,7 +106,7 @@ export function receiptExitCode(receipt: ProofReceipt): number {
   return receipt.verdict === "pass" && verifyReceipt(receipt) ? 0 : 1;
 }
 
-export type ReceiptFormat = "json" | "text" | "junit" | "github-summary";
+export type ReceiptFormat = "json" | "text" | "junit" | "github-summary" | "markdown";
 
 export function formatReceipt(receipt: ProofReceipt, format: ReceiptFormat): string {
   const safe = sanitizeReceipt(receipt);
@@ -113,6 +118,9 @@ export function formatReceipt(receipt: ProofReceipt, format: ReceiptFormat): str
   }
   if (format === "github-summary") {
     return formatGithubSummary(safe);
+  }
+  if (format === "markdown") {
+    return formatMarkdownReport(safe);
   }
   const lines = [
     `TraceProof receipt ${safe.verdict.toUpperCase()}`,

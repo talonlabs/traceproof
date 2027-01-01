@@ -58,9 +58,21 @@ CI adapters:
 npx @talonlabs/traceproof audit --cassette cassette.jsonl --format junit
 npx @talonlabs/traceproof contract diff --baseline baseline.json --candidate candidate.json --format github-summary
 npx @talonlabs/traceproof compare --baseline baseline.jsonl --candidate candidate.jsonl --spec assertions.json --format github-summary
+npx @talonlabs/traceproof compare --baseline baseline.jsonl --candidate candidate.jsonl --spec assertions.json --format markdown
 ```
 
 Copy the example CI gate from [`examples/ci/traceproof-gate.yml`](https://github.com/talonlabs/traceproof/blob/main/examples/ci/traceproof-gate.yml). It runs offline with `llmCalls: 0`, emits JUnit XML, appends a Markdown summary, and uploads the proof receipt.
+
+For pull request regression gating, use the composite Action documented in [`docs/github-action.md`](https://github.com/talonlabs/traceproof/blob/main/docs/github-action.md):
+
+```yaml
+- uses: talonlabs/traceproof@v0.4.0
+  with:
+    baseline: traces/baseline.jsonl
+    candidate: traces/candidate.jsonl
+    spec: traces/assertions.json
+    comment-on-pr: true
+```
 
 `stdout` is the Proof Receipt (`verdict: pass | fail`, `llmCalls: 0`, `receiptSha256`). Exit code `0` only when the verdict is `pass` and the receipt hash verifies.
 

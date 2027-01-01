@@ -27,6 +27,48 @@ describe("sensitive key-assignment redaction", () => {
     expect(isSensitiveKey("session-id")).toBe(true);
     expect(isSensitiveKey("passwordPolicy")).toBe(false);
     expect(isSensitiveKey("tokenCount")).toBe(false);
+    expect(isSensitiveKey("db_password")).toBe(true);
+    expect(isSensitiveKey("tool_password")).toBe(true);
+    expect(isSensitiveKey("x-password")).toBe(true);
+    expect(isSensitiveKey("secret_key")).toBe(true);
+    expect(isSensitiveKey("dbPassword")).toBe(true);
+    expect(isSensitiveKey("apiSecret")).toBe(true);
+    expect(isSensitiveKey("userToken")).toBe(true);
+    expect(isSensitiveKey("awsAccessKey")).toBe(true);
+    expect(isSensitiveKey("sshPrivateKey")).toBe(true);
+    expect(isSensitiveKey("keyboard")).toBe(false);
+    expect(isSensitiveKey("monkey")).toBe(false);
+  });
+
+  it("redacts secret_key and camelCase credential assignments", () => {
+    for (const sample of [
+      "secret_key=topsecret",
+      "dbPassword=camelpw123",
+      '{"dbPassword":"camelpw123"}',
+    ]) {
+      const { text } = redactSecrets(sample);
+      expect(text.includes("topsecret")).toBe(false);
+      expect(text.includes("camelpw123")).toBe(false);
+      expect(text).toMatch(/REDACTED/);
+    }
+    expect(redactSecrets("keyboard=qwerty").text).toBe("keyboard=qwerty");
+    expect(redactSecrets("monkey=banana").text).toBe("monkey=banana");
+  });
+
+  it("redacts long non-email strings in linear time", () => {
+    const samples = [
+      "x".repeat(70_000),
+      `${"a.".repeat(10_000)}xyz`,
+      `${"b-".repeat(10_000)}end`,
+      `${"c_".repeat(10_000)}end`,
+      `${"d+".repeat(10_000)}end`,
+    ];
+    for (const sample of samples) {
+      const started = Date.now();
+      const { text } = redactSecrets(sample);
+      expect(Date.now() - started).toBeLessThan(50);
+      expect(text).toBe(sample);
+    }
   });
 
   it("redacts JSON-like, single-quoted, truncated, and plain assignments", () => {
